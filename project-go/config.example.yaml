@@ -1,0 +1,56 @@
+server:
+  host: "0.0.0.0"
+  port: 8080
+  mode: "release"
+  read_timeout_seconds: 120
+  write_timeout_seconds: 120
+
+database:
+  driver: "postgres"
+  dsn: "postgres://user:pass@localhost:5432/travel_agent?sslmode=disable"
+  max_open_conns: 25
+  max_idle_conns: 5
+  conn_max_lifetime_minutes: 30
+
+redis:
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+  pool_size: 10
+  dial_timeout_seconds: 5
+  read_timeout_seconds: 3
+  write_timeout_seconds: 3
+
+milvus:
+  address: "localhost:19530"
+  username: ""
+  password: ""
+  database: "default"
+  collection: "travel_knowledge"
+  vector_field: "vector"
+  vector_dim: 1536
+  top_k: 8
+  search_metric: "IP"
+  timeout_seconds: 30
+
+openai:
+  api_key: "${OPENAI_API_KEY}"
+  base_url: "https://api.openai.com/v1"
+  primary_model: "gpt-4o-mini"
+  fallback_model: "gpt-4o-mini"
+  embedding_model: "text-embedding-3-small"
+  max_tokens: 2048
+  temperature: 0.2
+  request_timeout_seconds: 120
+
+agent:
+  session_ttl_minutes: 60
+  short_term_max_turns: 20
+  react_max_steps: 6
+  intent_llm_fallback: true
+  rag_parallelism: 4
+  enable_tracing: true
+
+logging:
+  level: "info"
+  encoding: "json"
