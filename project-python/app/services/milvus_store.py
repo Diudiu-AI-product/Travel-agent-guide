@@ -11,7 +11,6 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 COLLECTION_NAME = "travel_knowledge"
-_EMBED_DIM = 1536
 
 
 def _load_pymilvus() -> tuple[Any, ...]:
@@ -59,7 +58,11 @@ class MilvusDocumentStore:
                     FieldSchema(name="title", dtype=DataType.VARCHAR, max_length=512),
                     FieldSchema(name="doc_type", dtype=DataType.VARCHAR, max_length=32),
                     FieldSchema(name="content", dtype=DataType.VARCHAR, max_length=65535),
-                    FieldSchema(name="embedding", dtype=DataType.FLOAT_VECTOR, dim=_EMBED_DIM),
+                    FieldSchema(
+                        name="embedding",
+                        dtype=DataType.FLOAT_VECTOR,
+                        dim=settings.embedding_dimensions,
+                    ),
                 ]
                 schema = MilvusCollectionSchema(fields, description="Business travel knowledge base")
                 col = MilvusCollection(name=self.collection_name, schema=schema)
@@ -86,6 +89,8 @@ class MilvusDocumentStore:
         doc_type: str,
         content: str,
         vector: List[float],
+        *,
+        flush: bool = True,
     ) -> None:
         if not self._collection:
             raise RuntimeError("Milvus not connected")
@@ -98,7 +103,67 @@ class MilvusDocumentStore:
                 [vector],
             ]
         )
+        if flush:
+            self._collection.flush()
+
+    def insert_vectors(self, rows: List[Dict[str, Any]]) -> None:
+        if not self._collection:
+            raise RuntimeError("Milvus not connected")
+        if not rows:
+            return
+        self._collection.insert(
+            [
+                [str(row["doc_id"])[:64] for row in rows],
+                [str(row["title"])[:512] for row in rows],
+                [str(row["doc_type"])[:32] for row in rows],
+                [str(row["content"])[:65530] for row in rows],
+                [row["vector"] for row in rows],
+            ]
+        )
         self._collection.flush()
+
+    def delete_by_title(self, title: str) -> None:
+        if not self._collection:
+            raise RuntimeError("Milvus not connected")
+        escaped = title.replace("\\", "\\\\").replace('"', '\\"')
+        self._collection.delete(expr=f'title == "{escaped}"')
+        self._collection.flush()
+
+    def reset_collection(self) -> None:
+        (
+            MilvusCollection,
+            MilvusCollectionSchema,
+            DataType,
+            FieldSchema,
+            connections,
+            utility,
+        ) = _load_pymilvus()
+        alias = "default"
+        connections.connect(alias=alias, host=self.host, port=str(self.port))
+        if utility.has_collection(self.collection_name):
+            utility.drop_collection(self.collection_name)
+        fields = [
+            FieldSchema(name="id", dtype=DataType.VARCHAR, max_length=64, is_primary=True),
+            FieldSchema(name="title", dtype=DataType.VARCHAR, max_length=512),
+            FieldSchema(name="doc_type", dtype=DataType.VARCHAR, max_length=32),
+            FieldSchema(name="content", dtype=DataType.VARCHAR, max_length=65535),
+            FieldSchema(
+                name="embedding",
+                dtype=DataType.FLOAT_VECTOR,
+                dim=settings.embedding_dimensions,
+            ),
+        ]
+        schema = MilvusCollectionSchema(fields, description="Business travel knowledge base")
+        collection = MilvusCollection(name=self.collection_name, schema=schema)
+        index = {
+            "index_type": "IVF_FLAT",
+            "metric_type": "COSINE",
+            "params": {"nlist": 128},
+        }
+        collection.create_index(field_name="embedding", index_params=index)
+        collection.load()
+        self._collection = collection
+        self._connected = True
 
     def search(self, vector: List[float], top_k: int = 5) -> List[Dict[str, Any]]:
         if not self._collection:
@@ -118,6 +183,8 @@ class MilvusDocumentStore:
             if raw is not None:
                 if hasattr(raw, "to_dict"):
                     ent = raw.to_dict()
+                    if isinstance(ent.get("entity"), dict):
+                        ent = ent["entity"]
                 elif isinstance(raw, dict):
                     ent = raw
                 else:
@@ -125,6 +192,12 @@ class MilvusDocumentStore:
                         ent = dict(raw)
                     except Exception:
                         ent = {}
+            if not ent and hasattr(hit, "get"):
+                ent = {
+                    "title": hit.get("title"),
+                    "doc_type": hit.get("doc_type"),
+                    "content": hit.get("content"),
+                }
             dist = getattr(hit, "distance", None)
             hits.append(
                 {

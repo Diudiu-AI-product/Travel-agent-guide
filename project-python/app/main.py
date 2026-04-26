@@ -15,6 +15,7 @@ from app.agent.orchestrator import TravelOrchestrator
 from app.api.routes import chat as chat_routes
 from app.api.routes import documents as documents_routes
 from app.api.routes import health as health_routes
+from app.api.routes import attachments as attachments_routes
 from app.config import settings
 from app.core.logging import configure_logging, get_logger
 from app.services.milvus_store import get_milvus_store
@@ -32,8 +33,6 @@ async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
     _setup_tracing()
     trace.get_tracer(__name__)
-
-    app.state.orchestrator = TravelOrchestrator()
 
     app.state.redis = None
     try:
@@ -64,6 +63,8 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning("milvus.unavailable")
 
+    app.state.orchestrator = TravelOrchestrator(knowledge_store=store)
+
     yield
 
     if app.state.redis is not None:
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(health_routes.router, prefix="/api/v1")
     app.include_router(chat_routes.router, prefix="/api/v1")
     app.include_router(documents_routes.router, prefix="/api/v1")
+    app.include_router(attachments_routes.router, prefix="/api/v1")
 
     @app.get("/")
     async def root() -> dict[str, str]:

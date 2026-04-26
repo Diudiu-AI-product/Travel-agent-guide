@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.agent.orchestrator import TravelOrchestrator
+from app.core.security import require_api_key
 from app.domain.schemas import ChatRequest, ChatResponse, StreamChunk, StreamChunkType
 
-router = APIRouter(tags=["chat"])
+router = APIRouter(tags=["chat"], dependencies=[Depends(require_api_key)])
 
 
 def get_orchestrator(request: Request) -> TravelOrchestrator:
@@ -50,4 +51,5 @@ async def chat(
         choices=raw["choices"],
         usage=raw.get("usage"),
         session_id=body.session_id,
+        citations=raw.get("citations", []),
     )

@@ -44,6 +44,7 @@ class ChatResponse(BaseModel):
     usage: Optional[dict[str, int]] = None
     session_id: Optional[str] = None
     tool_calls: list[ToolCallInfo] = Field(default_factory=list)
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class StreamChunkType(str, Enum):
@@ -61,6 +62,7 @@ class StreamChunk(BaseModel):
     tool_args: Optional[dict[str, Any]] = None
     finish_reason: Optional[str] = None
     error: Optional[str] = None
+    citations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DocumentIngestRequest(BaseModel):
@@ -75,6 +77,20 @@ class DocumentIngestResponse(BaseModel):
     collection: str
     inserted_at: datetime
     vector_dim: Optional[int] = None
+    chunk_count: int = 1
+    chunk_ids: list[str] = Field(default_factory=list)
+    source_name: Optional[str] = None
+
+
+class TicketParseResponse(BaseModel):
+    summary: str
+    origin: Optional[str] = None
+    destination: Optional[str] = None
+    departure_time: Optional[str] = None
+    arrival_time: Optional[str] = None
+    transport: Optional[str] = None
+    confidence: float = 0.0
+    raw_text: str = ""
 
 
 class HealthStatus(BaseModel):

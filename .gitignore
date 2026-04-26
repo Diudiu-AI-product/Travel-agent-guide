@@ -43,6 +43,10 @@ vendor/
 *.swo
 *~
 
+# Frontend
+node_modules/
+project-frontend/dist/
+
 # Environment
 .env
 .env.local

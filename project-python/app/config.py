@@ -7,9 +7,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "商旅-agent-guide"
+    app_api_key: str = ""
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o"
+    vision_model: str = ""
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int = 1536
     database_url: str = "postgresql+asyncpg://user:pass@localhost:5432/travel_agent"
     redis_url: str = "redis://localhost:6379/0"
     milvus_host: str = "localhost"
@@ -20,6 +24,8 @@ class Settings(BaseSettings):
     max_react_iterations: int = 10
     memory_window_size: int = 20
     memory_summary_threshold: int = 15
+    rag_top_k: int = 3
+    rag_min_score: float = 0.2
 
     # Circuit breaker config
     circuit_breaker_failure_threshold: int = 5
