@@ -9,6 +9,10 @@
 - 同时返回可追溯的制度依据
 - 在前端以产品化工作台形式完成展示
 
+## 项目预览
+
+![Diudiu Company Travel Agent Guide](assets/screenshots/homepage.png)
+
 ## 项目亮点
 
 - **RAG 知识库问答**

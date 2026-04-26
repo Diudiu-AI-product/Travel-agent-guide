@@ -46,6 +46,7 @@ vendor/
 # Frontend
 node_modules/
 project-frontend/dist/
+*.tsbuildinfo
 
 # Environment
 .env
