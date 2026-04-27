@@ -1,69 +1,28 @@
 # Diudiu Company Travel Agent Guide
 
-企业差旅 AI Agent 项目，面向真实出差场景，支持制度问答、知识库检索、行程规划、差标校验、票据 OCR 识别、语音输入与预订协助。
+企业差旅 AI Agent 项目，聚焦制度问答、RAG 检索、行程规划、差标校验与产品化前端展示。
 
-这个项目的目标不是做一个普通聊天页面，而是把企业差旅中的核心链路打通：
+## 项目概述
 
-- 先理解公司差旅制度
-- 再结合用户行程信息生成建议
+这个项目面向企业出差场景，目标是把一条完整的差旅智能助手链路跑通：
+
+- 先理解企业差旅制度
+- 再结合用户的出差信息生成建议
 - 同时返回可追溯的制度依据
-- 在前端以产品化工作台形式完成展示
+- 在前端以工作台形式完成展示
 
-## 项目预览
+## 核心能力
 
-![Diudiu Company Travel Agent Guide](assets/screenshots/homepage.png)
-
-## 项目亮点
-
-- **RAG 知识库问答**
-  - 支持制度文档切分、向量化、Milvus 检索、轻量重排与引用溯源
+- **制度问答**
+  - 基于企业差旅制度进行检索增强问答
+- **RAG 检索**
+  - 支持文档切分、向量化、Milvus 检索与轻量重排
 - **Agent 工具调用**
   - 支持行程草案生成、差旅政策校验、订票候选搜索与预订草案生成
-- **多模态输入**
-  - 支持票据图片 OCR 解析与语音输入入口
-- **企业级后端结构**
-  - FastAPI + PostgreSQL + Redis + Milvus + Docker Compose
-- **产品化前端工作台**
-  - React + Vite + TypeScript，支持流式回答体验、证据卡片、Glassmorphism UI
-- **工程化能力**
-  - API Key 鉴权、健康检查、自动化测试、可扩展文档入库脚本
-
-## 适用场景
-
-你可以把它理解成一个企业内部的差旅助手：
-
-1. 员工先问清楚公司制度，比如飞机标准、酒店标准、补贴和报销要求。
-2. 再告诉系统自己的出差目的地、时间和票据。
-3. 系统结合知识库与工具，输出行程建议、酒店推荐方向、预订候选与制度依据。
-
-## 当前能力
-
-### 1. 企业制度问答
-
-- 支持对差旅制度进行检索增强问答
-- 回答时展示最匹配的一条制度依据
-- 对住宿标准、交通工具、补贴、报销时限等问题做了轻量优化
-
-### 2. OCR 票据识别
-
-- 上传出行票据图片
-- 自动提取出发地、目的地、时间、交通方式等结构化信息
-- 识别结果可继续带入后续行程规划
-
-### 3. 差旅 Agent 能力
-
-- 行程草案生成
-- 差旅政策校验
-- 票务候选搜索
-- 预订草案生成
-
-### 4. 前端展示工作台
-
-- 产品化聊天界面
-- 流式回答体验
-- 单条最匹配依据卡片
-- 萌宠交互角色与状态反馈
-- 暗黑模式支持
+- **前端工作台**
+  - 提供流式回答体验、单条依据卡片与产品化 UI 展示
+- **工程化支撑**
+  - 包含 API Key 鉴权、健康检查、自动化测试与 Docker Compose 环境
 
 ## 技术栈
 
@@ -74,9 +33,8 @@
 - Pydantic
 - SQLAlchemy / asyncpg
 - Redis
+- PostgreSQL
 - Milvus
-- OpenAI-compatible LLM API
-- Docker Compose
 
 ### 前端
 
@@ -92,9 +50,7 @@ travel-agent-guide/
 ├─ project-python/       # FastAPI 后端
 ├─ project-frontend/     # React 前端工作台
 ├─ docs/
-│  ├─ 07-商旅业务知识/    # 基础差旅知识文档
 │  └─ 08-企业知识库/      # 企业制度 PDF / 文档
-├─ comics/               # 项目配图素材
 ├─ README.md
 └─ .gitignore
 ```
@@ -116,7 +72,7 @@ cd project-python
 uvicorn app.main:app --reload --port 8001
 ```
 
-后端文档地址：
+后端接口文档：
 
 ```text
 http://127.0.0.1:8001/docs
@@ -130,7 +86,7 @@ npm install
 npm run dev
 ```
 
-前端地址：
+前端页面：
 
 ```text
 http://127.0.0.1:5173
@@ -139,8 +95,6 @@ http://127.0.0.1:5173
 ## 环境变量
 
 ### 后端 `project-python/.env`
-
-至少需要这些配置：
 
 ```env
 APP_API_KEY=your-demo-key
@@ -164,15 +118,7 @@ VITE_APP_API_KEY=your-demo-key
 
 ## 知识库导入
 
-### 方式 1：通过接口入库文本
-
-接口：
-
-```text
-POST /api/v1/documents/ingest
-```
-
-### 方式 2：导入本地 PDF
+### 导入本地 PDF
 
 ```powershell
 cd project-python
@@ -180,7 +126,7 @@ $env:PYTHONPATH="D:\AI_Study\travel-agent-guide\project-python"
 .venv\Scripts\python.exe scripts\ingest_local_document.py "你的PDF路径" --title "制度标题" --doc-type policy
 ```
 
-### 方式 3：重建纯差旅知识库
+### 重建纯差旅知识库
 
 ```powershell
 cd project-python
@@ -190,7 +136,7 @@ $env:PYTHONPATH="D:\AI_Study\travel-agent-guide\project-python"
 
 ## 测试
 
-### 后端测试
+### 后端
 
 ```powershell
 cd project-python
@@ -198,21 +144,16 @@ cd project-python
 pytest
 ```
 
-### 前端构建验证
+### 前端
 
 ```powershell
 cd project-frontend
 npm run build
 ```
 
-## 后续可继续演进的方向
+## 后续可演进方向
 
-- 把当前演示版部署到线上，支持外部直接访问
-- 将伪流式前端展示升级为后端真实 token 流式
-- 增加更完整的审批流与多角色权限
-- 接入真实酒店 / 票务供应商 API
-- 提供更细粒度的多文档证据融合与重排
-
----
-
-如果这个项目对你有帮助，欢迎点个 Star。
+- 将本地演示版部署到线上
+- 接入真实票务 / 酒店供应商 API
+- 增强多文档证据融合与重排
+- 将当前前端流式展示升级为后端真实 token 流式
