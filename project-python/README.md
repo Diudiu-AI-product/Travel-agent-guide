@@ -1,101 +1,87 @@
-# 商旅-agent-guide（Python）
+# Diudiu Enterprise Travel Assistant Backend
 
-企业级差旅 AI Agent 服务：基于 FastAPI 提供对话、行程规划、差标校验与知识库向量检索，适用于与 OA/费控/供应商系统集成的差旅场景。
+后端服务基于 FastAPI，负责承接企业差旅助手的问答编排、知识检索、票据解析和相关 API 输出。
 
-## 功能概览
+## 后端能力
 
-- **对话与工具调用**：ReAct 风格多轮推理，内置「行程草稿」「差标校验」工具。
-- **健康检查**：探测 Redis、PostgreSQL、Milvus 可用性，返回 `ok` / `degraded`。
-- **文档入库与检索**：文本嵌入（OpenAI Embeddings）写入 Milvus，支持相似度检索。
+- `Chat API`：处理差旅问答与助手输出
+- `Policy Retrieval`：从制度文档中检索相关依据
+- `Document Ingestion`：支持制度文档入库
+- `Ticket Parsing`：解析票据图片并提取出行上下文
+- `Health Check`：暴露依赖健康状态
 
-## 架构说明
+## 架构角色
 
-```
-┌─────────────┐     ┌──────────────────┐     ┌─────────────┐
-│  Client/UI  │────▶│  FastAPI         │────▶│ TravelOrchestrator │
-└─────────────┘     │  /api/v1/chat    │     │  + LLM + Tools     │
-                    │  /health         │     └─────────────┘
-                    │  /documents/*    │            │
-                    └────────┬─────────┘            ▼
-                             │              ┌───────────────┐
-                    ┌────────┴────────┐     │ itinerary /  │
-                    │ Redis │ PG │ Milvus│     │ policy 领域  │
-                    └─────────────────┘     └───────────────┘
-```
+后端在整条链路中主要承担：
 
-- **应用层**：`app/main.py` 注册路由与生命周期（连接池、向量库）。
-- **编排层**：`app/agent/orchestrator.py` 汇总消息窗口、摘要长对话、调用 LLM 与差旅工具。
-- **领域层**：`app/domain/travel/` 行程构建、差标规则与校验。
-- **基础设施**：`app/services/`（LLM、嵌入、Milvus）、`app/infrastructure/`（可选扩展）。
+- 接收前端请求
+- 编排 LLM、检索层与工具调用
+- 管理制度检索与答案生成
+- 统一返回问答结果、依据和接口状态
 
-## 环境要求
+## 运行环境
 
-- Python 3.11+
-- PostgreSQL（异步 URL）、Redis、Milvus 2.x（可选；未启动时健康检查为 degraded，文档接口可能返回 503）
-- 兼容 OpenAI API 的密钥与 `base_url`（含国内兼容网关）
+- Python 3.12+
+- PostgreSQL
+- Redis
+- Milvus
+- OpenAI-compatible API
 
-## 安装与运行
+其中 Redis 与 Milvus 在本地演示模式下可以降级，接口会通过 `health` 或错误信息体现状态。
 
-```bash
+## 启动方式
+
+```powershell
 cd project-python
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+.venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env        # 编辑 OPENAI_API_KEY 等
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
 
-启动开发服务：
+接口文档地址：
 
-```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
+- Swagger UI：`http://127.0.0.1:8001/docs`
+- ReDoc：`http://127.0.0.1:8001/redoc`
 
-- Swagger UI：<http://127.0.0.1:8000/docs>
-- ReDoc：<http://127.0.0.1:8000/redoc>
-
-## API 摘要
+## 主要接口
 
 | 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/` | 服务名与文档链接 |
-| GET | `/api/v1/health` | 依赖健康状态 |
-| POST | `/api/v1/chat` | 对话；`stream: true` 时返回 SSE |
-| POST | `/api/v1/documents/ingest` | 文档入库（需 Milvus） |
-| GET | `/api/v1/documents/search` | 向量检索 |
+|---|---|---|
+| `GET` | `/` | 服务基础信息 |
+| `GET` | `/api/v1/health` | 依赖健康状态 |
+| `POST` | `/api/v1/chat` | 差旅问答接口 |
+| `POST` | `/api/v1/documents/ingest` | 纯文本制度入库 |
+| `POST` | `/api/v1/documents/ingest-file` | 文件制度入库 |
+| `GET` | `/api/v1/documents/search` | 检索制度片段 |
+| `POST` | `/api/v1/attachments/parse-ticket` | 解析票据图片 |
 
-### POST `/api/v1/chat`
+## 配置说明
 
-请求体（节选）：
+建议参考 `.env.example`，常用配置包括：
 
-```json
-{
-  "messages": [
-    { "role": "user", "content": "下周从北京去上海出差一天，帮我估费用并看差标。" }
-  ],
-  "stream": false,
-  "session_id": "optional-session-id"
-}
-```
-
-- `stream: false`：返回 JSON，结构与 OpenAI Chat Completions 类似（`choices[0].message.content`）。
-- `stream: true`：`text/event-stream`，每行 `data: {JSON}`，含 `StreamChunk`（`content` / `done` / `error`）。
-
-### GET `/api/v1/health`
-
-返回 `status`、`checks`（redis / database / milvus）、可选 `detail`。
-
-## 配置项
-
-见 `.env.example`。主要变量：`OPENAI_*`、`DATABASE_URL`、`REDIS_URL`、`MILVUS_*`、`LOG_LEVEL`。Agent 相关阈值（窗口、摘要、熔断）在 `app/config.py` 中定义。
+- `OPENAI_API_KEY`
+- `OPENAI_BASE_URL`
+- `OPENAI_MODEL`
+- `VISION_MODEL`
+- `DATABASE_URL`
+- `REDIS_URL`
+- `MILVUS_HOST`
+- `MILVUS_PORT`
+- `LOG_LEVEL`
 
 ## 测试
 
-```bash
-pytest
+```powershell
+cd project-python
+.venv\Scripts\python -m pytest
 ```
 
-（可在 `tests/` 下补充用例。）
+当前测试覆盖：
 
-## 许可证
-
-企业内部使用请以贵司合规要求为准。
+- API 鉴权
+- 票据解析接口
+- 文档解析与入库
+- RAG 检索
+- 工具参数校验
+- 编排相关行为

@@ -1,104 +1,307 @@
-# Diudiu Company Travel Agent Guide
+# Diudiu Enterprise Travel Assistant
 
-企业差旅 AI Agent 项目，围绕真实出差场景构建，聚焦制度问答、RAG 检索、行程规划、差标校验与产品化前端展示。
+<p align="center">
+  <img src="https://img.shields.io/badge/阶段-Production--Style%20Prototype-0f766e?style=for-the-badge" alt="stage badge" />
+  <img src="https://img.shields.io/badge/后端-FastAPI-059669?style=for-the-badge&logo=fastapi&logoColor=white" alt="fastapi badge" />
+  <img src="https://img.shields.io/badge/前端-React%2019-2563eb?style=for-the-badge&logo=react&logoColor=white" alt="react badge" />
+  <img src="https://img.shields.io/badge/语言-TypeScript%20%2B%20Python-1d4ed8?style=for-the-badge" alt="language badge" />
+  <img src="https://img.shields.io/badge/检索-RAG%20%2B%20Milvus-7c3aed?style=for-the-badge" alt="rag badge" />
+</p>
 
-## Overview
+<p align="center">
+  <strong>面向企业差旅场景的 AI 助手，支持制度问答、行程建议、合规校验、票据解析与依据溯源。</strong>
+</p>
 
-这个项目的目标不是单纯做一个聊天页面，而是打通一条完整的企业差旅助手链路：
+<p align="center">
+  <strong>Diudiu 企业差旅助手</strong> 是一个偏产品化展示的企业 AI 项目原型，目标不是做通用聊天页，而是把差旅制度理解、出行建议、合规提示和证据返回整合进一套可运行、可演示、可继续扩展的工作流。
+</p>
 
-- 理解企业差旅制度
-- 结合用户出差信息生成建议
-- 返回可追溯的制度依据
-- 通过前端工作台完成可视化展示
+---
 
-## Preview
+## 项目简介
 
-![Diudiu Company Travel Agent Guide](assets/screenshots/homepage.png)
+在企业差旅场景里，员工、行政和审批角色经常会反复遇到这些问题：
 
-## Core Features
+- 这次出差适用哪条制度？
+- 当前行程是否可能超标或触发审批？
+- 上传票据后，系统能否自动补全出行上下文？
+- 回答能否附带真实制度依据，而不是只给一段结论？
 
-- **Policy Q&A**
-  - 基于企业差旅制度完成检索增强问答
-- **RAG Retrieval**
-  - 支持文档切分、向量化、Milvus 检索与轻量重排
-- **Agent Tooling**
-  - 支持行程草案生成、差旅政策校验、订票候选搜索与预订草案生成
-- **Frontend Workspace**
-  - 提供流式回答体验、单条依据卡片与产品化 UI 展示
-- **Engineering**
-  - 包含 API Key 鉴权、健康检查、自动化测试与 Docker Compose 环境
+`Diudiu Enterprise Travel Assistant` 就是围绕这条链路构建的。它把 `Policy Q&A`、`Itinerary Planning`、`Compliance Check`、`Ticket Parsing` 和 `Evidence Retrieval` 串成一个完整的企业差旅助手体验。
 
-## Tech Stack
+---
 
-### Backend
+## 预览
+
+![Diudiu Enterprise Travel Assistant](assets/screenshots/homepage.png)
+
+---
+
+## 核心能力
+
+| 能力 | 说明 | 价值 |
+|---|---|---|
+| `Policy Q&A` | 基于企业制度文档回答差旅相关问题 | 降低人工查制度成本 |
+| `Itinerary Planning` | 根据出差意图生成路线、住宿和后续建议 | 加快出差准备 |
+| `Compliance Check` | 提示预算、审批、报销相关的合规风险 | 提高制度一致性 |
+| `Ticket Parsing` | 从票据图片中提取路线和时间信息 | 让文档输入和行程建议联动 |
+| `Evidence Retrieval` | 返回匹配到的制度片段作为依据 | 提高结果可追溯性 |
+
+---
+
+## 项目定位
+
+这个项目最适合对外包装成：
+
+> **一个面向企业内部差旅流程的 production-style AI assistant**
+
+这意味着它的重点是：
+
+- 更偏产品体验，而不是单纯模型调用
+- 更偏垂直场景，而不是通用聊天
+- 更偏证据驱动，而不是只给答案
+- 更适合作品集与 GitHub 展示，同时对“原型阶段”保持诚实
+
+推荐放在 GitHub 仓库描述里的文案：
+
+> Enterprise-oriented AI assistant for policy-aware travel planning, compliance validation, and document-backed travel support.
+
+---
+
+## 业务流程
+
+```mermaid
+flowchart LR
+    A["员工提问<br/>或上传票据图片"] --> B["提取出差意图<br/>补全票据信息"]
+    B --> C["从知识库检索制度上下文"]
+    C --> D["生成行程建议与合规提示"]
+    D --> E["返回答案与匹配依据"]
+    E --> F["在前端工作台展示结果"]
+```
+
+---
+
+## 架构概览
+
+```mermaid
+flowchart TB
+    UI["React 前端工作台"] --> API["FastAPI 后端接口"]
+    API --> ORCH["Travel Orchestrator"]
+    ORCH --> LLM["OpenAI-compatible LLM"]
+    ORCH --> RAG["Embedding + Retrieval"]
+    ORCH --> TOOL["Travel / Policy / Ticket Tools"]
+    RAG --> MILVUS["Milvus Vector Store"]
+    RAG --> DOCS["企业制度文档"]
+    API --> OBS["Health Check / Logging / Auth"]
+```
+
+---
+
+## 模块说明
+
+### 前端工作台
+
+前端不是单纯聊天页，而是偏产品化的演示工作台，当前主要承担：
+
+- 快捷提问入口
+- 票据上传入口
+- 差旅问答展示
+- 制度依据展示
+- 健康状态与交互反馈
+
+### 后端接口
+
+后端当前暴露的核心接口包括：
+
+- `/api/v1/chat`
+- `/api/v1/health`
+- `/api/v1/documents/ingest`
+- `/api/v1/documents/ingest-file`
+- `/api/v1/documents/search`
+- `/api/v1/attachments/parse-ticket`
+
+### 知识检索链路
+
+检索链路负责：
+
+- 文档解析
+- 文本切分
+- Embedding 生成
+- Milvus 向量检索
+- 轻量重排
+
+### 票据解析链路
+
+票据解析能力用于：
+
+- 提取出发地 / 目的地线索
+- 识别出行时间上下文
+- 把票据结果回灌到后续差旅建议里
+
+---
+
+## 仓库结构
+
+```text
+travel-agent-guide/
+├─ assets/
+│  └─ screenshots/
+│     └─ homepage.png
+├─ docs/
+│  └─ 08-企业知识库/
+│     ├─ GG2020720135754154.pdf
+│     └─ 6381820266236876091047531_pengh.pdf
+├─ project-frontend/
+│  ├─ src/
+│  ├─ package.json
+│  └─ README.md
+├─ project-python/
+│  ├─ app/
+│  ├─ scripts/
+│  ├─ tests/
+│  ├─ requirements.txt
+│  └─ README.md
+└─ README.md
+```
+
+---
+
+## 技术栈
+
+### 后端
 
 - Python 3.12
 - FastAPI
 - Pydantic
 - SQLAlchemy / asyncpg
-- PostgreSQL
 - Redis
 - Milvus
+- OpenAI-compatible API
 
-### Frontend
+### 前端
 
 - React 19
 - TypeScript
 - Vite
-- Native CSS motion and glassmorphism UI
+- 原生 CSS 交互样式
 
-## Repository Structure
+### 工程化
 
-```text
-travel-agent-guide/
-├─ project-python/       # FastAPI backend
-├─ project-frontend/     # React frontend workspace
-├─ docs/
-│  └─ 08-企业知识库/      # enterprise travel policy PDFs and source docs
-├─ assets/
-│  └─ screenshots/       # project screenshots used in README
-├─ README.md
-└─ .gitignore
-```
+- Pytest
+- Docker Compose
+- `.env` 配置
 
-## Requirements
+---
 
-在本地运行或二次开发前，建议准备以下环境：
+## 本地启动
+
+### 环境要求
+
+在本地运行前，建议准备：
 
 - Python 3.12+
 - Node.js 20+
 - Docker Desktop
-- 一个兼容 OpenAI API 的模型服务
+- 一个 OpenAI-compatible API 服务
 
-## Setup Notes
-
-项目包含两个主要子模块：
-
-- `project-python`
-  - 负责对话编排、知识库检索、工具调用与后端接口
-- `project-frontend`
-  - 负责产品化工作台界面与交互展示
-
-如果你要在本地运行、安装依赖或调整环境变量，建议分别查看这两个目录中的说明文件与配置示例：
+环境变量模板位于：
 
 - `project-python/.env.example`
 - `project-frontend/.env.example`
 
-## Knowledge Base
+### 启动后端
 
-当前仓库保留了企业知识库目录：
+```powershell
+cd project-python
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+```
 
-- `docs/08-企业知识库`
+### 启动前端
 
-可用于制度文档入库、向量检索和差旅问答验证。
+```powershell
+cd project-frontend
+npm install
+npm run dev
+```
 
-## Testing
+### 默认访问地址
 
-项目已包含后端测试与前端构建校验能力，适合继续扩展和部署。
+- 前端：`http://127.0.0.1:5173`
+- 后端：`http://127.0.0.1:8001`
+- API Docs：`http://127.0.0.1:8001/docs`
+
+---
+
+## 配置说明
+
+后端常用配置包括：
+
+- `OPENAI_API_KEY`
+- `OPENAI_BASE_URL`
+- `OPENAI_MODEL`
+- `DATABASE_URL`
+- `REDIS_URL`
+- `MILVUS_HOST`
+- `MILVUS_PORT`
+
+前端常用配置包括：
+
+- `VITE_API_BASE_URL`
+- `VITE_APP_API_KEY`
+
+---
+
+## 测试与校验
+
+### 后端测试
+
+```powershell
+cd project-python
+.venv\Scripts\python -m pytest
+```
+
+### 前端构建校验
+
+```powershell
+cd project-frontend
+npm run build
+```
+
+当前后端测试主要覆盖：
+
+- API 鉴权
+- 文档入库
+- 票据解析接口
+- RAG 检索
+- 编排与工具调用相关行为
+
+---
+
+## 演示范围说明
+
+为了保证项目包装真实可信，这里明确当前边界：
+
+- 这是一个 **production-style prototype**，不是对外宣称已正式商用的大规模系统
+- 票务与酒店侧尚未接入真实供应商 API
+- 检索效果依赖本地导入的制度文档
+- 在本地演示模式下，Redis 或 Milvus 可以处于降级状态
+
+---
 
 ## Roadmap
 
-- 部署在线演示版
-- 接入真实票务 / 酒店供应商 API
-- 增强多文档证据融合与重排
-- 将前端流式展示升级为后端真实 token 流式
+- [ ] 返回更结构化的差旅建议结果，方便前端分模块展示
+- [ ] 增强合规判断与审批提示逻辑
+- [ ] 扩展票据与更多出行文档的解析能力
+- [ ] 接入真实票务 / 酒店供应商 API
+- [ ] 提升制度检索与重排质量
+- [ ] 继续打磨更像企业产品的工作台体验
+
+---
+
+## License
+
+当前仓库遵循根目录中的 [LICENSE](LICENSE) 说明。

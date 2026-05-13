@@ -316,7 +316,7 @@ function App() {
         <nav className="topbar">
           <div className="brand-lockup">
             <span className="brand-tag">Diudiu Travel Intelligence</span>
-            <h1>Diudiu Company Travel Agent Guide</h1>
+            <h1>Diudiu Enterprise Travel Assistant</h1>
           </div>
           <div className="status-pod">
             <span className={`status-dot ${knowledgeReady ? "online" : "pending"}`} />
