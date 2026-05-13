@@ -49,9 +49,10 @@ type BrowserSpeechRecognition = {
 };
 
 const quickPrompts = [
-  "什么是差旅标准？",
-  "staff 去上海出差，酒店标准是多少？",
-  "帮我规划下周北京到上海的客户拜访行程",
+  "北京出差住宿与餐补标准",
+  "北京到上海客户拜访行程建议",
+  "机票与高铁方案对比及审批提醒",
+  "上传票据后继续生成落地行程",
 ];
 
 const featureChips = ["行程规划", "订票协助", "票据识别", "语音提问", "RAG 溯源"];
@@ -68,10 +69,10 @@ function App() {
     {
       role: "assistant",
       content:
-        "你好，我是企业差旅 AI 助手。你可以询问差旅制度、城市标准、行程规划和合规要求，我会尽量给出可追溯的依据。",
+        "你好，我是企业差旅 AI 助手。你可以直接问我制度标准、行程建议、审批要求、票据解析和依据来源，我会尽量给出可追溯的回答。",
     },
   ]);
-  const [input, setInput] = useState("staff 去上海出差，酒店标准是多少？");
+  const [input, setInput] = useState("北京出差的住宿与餐补标准是什么？请给出制度依据。");
   const [chatState, setChatState] = useState<RequestState>("idle");
   const [citations, setCitations] = useState<Citation[]>([]);
   const [lastError, setLastError] = useState("");
@@ -289,10 +290,21 @@ function App() {
     recognition.start();
   }
 
-  const knowledgeReady = health?.status === "ok";
+  const remoteKnowledgeReady = Boolean(health?.checks?.milvus);
+  const knowledgeReady = remoteKnowledgeReady || citations.length > 0;
   const bestCitation = citations[0] ?? null;
   const stateLabel =
-    chatState === "loading" ? "Thinking" : chatState === "streaming" ? "Streaming" : "Ready";
+    chatState === "loading" ? "思考中" : chatState === "streaming" ? "输出中" : "就绪";
+  const knowledgeSummary = remoteKnowledgeReady
+    ? "企业知识已连接"
+    : citations.length > 0
+      ? "本地依据已启用"
+      : "知识服务待确认";
+  const knowledgeDescription = remoteKnowledgeReady
+    ? "当前回答优先引用知识库制度片段，便于演示依据溯源。"
+    : citations.length > 0
+      ? "向量检索暂不可用时，系统会回退到内置演示制度摘录，保证回答依据可展示。"
+      : "发送问题后，这里会显示当前回答最匹配的制度依据。";
   const mascotMood =
     chatState === "loading"
       ? "thinking"
@@ -468,9 +480,9 @@ function App() {
           <div className="trust-card">
             <div>
               <span className={knowledgeReady ? "status-dot online" : "status-dot pending"} />
-              <strong>{knowledgeReady ? "企业知识已连接" : "知识服务待确认"}</strong>
+              <strong>{knowledgeSummary}</strong>
             </div>
-            <p>这里仅保留当前回答最匹配的一条制度依据，方便业务人员快速核对与展示。</p>
+            <p>{knowledgeDescription}</p>
           </div>
 
           <div className="citation-window">

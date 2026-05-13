@@ -24,7 +24,11 @@ from app.services.llm import LLMService
 from pydantic import BaseModel, ValidationError
 
 SYSTEM_PROMPT = """你是企业差旅助手「商旅-agent-guide」，帮助员工规划行程、解释差标与审批要求。
-回答简洁专业，涉及金额与政策时标注「以公司制度为准」。必要时调用工具生成行程或校验差标。"""
+回答简洁专业，涉及金额与政策时标注「以公司制度为准」。
+优先依据知识材料回答制度、审批、报销、票据解析和出行建议问题。
+不要以自我介绍开头，也不要先反问用户想查什么；只要现有信息足以给出演示级建议，就直接回答当前问题。
+当用户信息不足以执行正式订票或生成结构化草稿时，不要急于索要全部字段或反复调用工具，先给出演示级建议、明确假设，再补充需要进一步确认的信息。
+只有在用户明确要求生成预订草稿、锁座或校验具体行程时，才调用工具。"""
 
 logger = get_logger(__name__)
 
@@ -32,10 +36,85 @@ RETRIEVAL_HINTS: dict[str, list[str]] = {
     "住宿": ["住宿费", "酒店", "协议酒店", "A类地区", "B类地区"],
     "酒店": ["住宿费", "协议酒店", "A类地区", "B类地区"],
     "飞机": ["交通工具", "经济舱", "火车", "长距离", "5小时"],
+    "机票": ["交通工具", "经济舱", "航班", "提前预订"],
+    "高铁": ["交通工具", "火车", "二等座", "提前预订"],
     "补贴": ["补助", "元/天", "出差费用标准"],
     "报销": ["费用报销", "7个工作日", "费用报销单", "原始发票"],
+    "审批": ["出差申请", "审批", "超标", "预算说明"],
+    "行程": ["出差申请", "预算", "酒店", "交通方案"],
+    "票据": ["票据", "发票", "出发地", "目的地", "时间"],
     "出租车": ["出租车费", "公交车", "地铁", "机场大巴"],
 }
+
+TOOL_INTENT_MARKERS = (
+    "订票",
+    "预订",
+    "锁座",
+    "保留座位",
+    "生成预订",
+    "生成行程草稿",
+    "校验这份行程",
+    "employee_id",
+    "option_id",
+    "工号",
+)
+
+DEMO_KNOWLEDGE_BASE: list[dict[str, Any]] = [
+    {
+        "id": "demo-policy-hotel",
+        "title": "企业差旅住宿与餐补标准（演示摘录）",
+        "doc_type": "policy",
+        "content": (
+            "演示制度摘录：北京、上海、深圳、广州按 A 类城市管理。"
+            "staff 级员工在 A 类城市的住宿建议控制在 400 至 600 元/晚，"
+            "餐补建议按 100 至 120 元/天执行；超标场景需说明业务必要性并走额外审批。"
+        ),
+        "keywords": ["住宿", "酒店", "餐补", "A类城市", "上海", "北京", "staff"],
+    },
+    {
+        "id": "demo-policy-transport",
+        "title": "企业差旅交通与舱位标准（演示摘录）",
+        "doc_type": "policy",
+        "content": (
+            "演示制度摘录：国内差旅默认优先选择高铁二等座、动车二等座或经济舱。"
+            "同城交通优先地铁、公交和机场大巴；如因夜间抵达、携带设备或客户接待需要使用出租车，"
+            "应在报销备注中说明原因。"
+        ),
+        "keywords": ["交通", "机票", "高铁", "火车", "经济舱", "出租车"],
+    },
+    {
+        "id": "demo-policy-approval",
+        "title": "企业差旅审批与合规要求（演示摘录）",
+        "doc_type": "policy",
+        "content": (
+            "演示制度摘录：出差前应完成出差申请。住宿、交通或总预算明显高于标准时，"
+            "需要提前走额外审批；涉及客户拜访、跨城多日行程或临时改签的情况，"
+            "应同步补充出差目的、预算理由和行程说明。"
+        ),
+        "keywords": ["审批", "合规", "预算", "客户拜访", "改签", "超标"],
+    },
+    {
+        "id": "demo-policy-reimbursement",
+        "title": "企业差旅报销要求（演示摘录）",
+        "doc_type": "policy",
+        "content": (
+            "演示制度摘录：报销应保留原始票据、订单截图和行程说明，"
+            "常规要求在出差结束后 7 个工作日内提交。票据抬头、日期、金额和出行人信息不一致时，"
+            "需要补充说明或重新开票。"
+        ),
+        "keywords": ["报销", "票据", "发票", "7个工作日", "订单截图"],
+    },
+    {
+        "id": "demo-policy-ticket-parsing",
+        "title": "票据解析与行程补全流程（演示摘录）",
+        "doc_type": "guide",
+        "content": (
+            "演示流程摘录：系统可先从火车票、机票或行程单中提取出发地、目的地、日期、车次/航班号与时间，"
+            "再结合差旅制度生成落地后的酒店、交通与合规建议。若原始票据字段不完整，应提示用户补充目的地或出差目的。"
+        ),
+        "keywords": ["票据", "解析", "火车票", "机票", "出发地", "目的地", "行程"],
+    },
+]
 
 
 class KnowledgeStore(Protocol):
@@ -284,6 +363,69 @@ def _rerank_citations(query: str, hits: list[dict[str, Any]]) -> list[dict[str, 
     return [item[1] for item in reranked]
 
 
+def _fallback_demo_citations(query: str) -> list[dict[str, Any]]:
+    expanded_query = _expand_retrieval_query(query)
+    query_terms = [term for term in RETRIEVAL_HINTS if term in expanded_query]
+    related_terms = query_terms + [hint for term in query_terms for hint in RETRIEVAL_HINTS[term]]
+
+    candidates: list[dict[str, Any]] = []
+    for item in DEMO_KNOWLEDGE_BASE:
+        title = str(item["title"])
+        content = str(item["content"])
+        keywords = [str(keyword) for keyword in item.get("keywords", [])]
+        haystack = " ".join([title, content, *keywords]).lower()
+
+        score = 0.0
+        for keyword in keywords:
+            if keyword.lower() in expanded_query.lower():
+                score += 0.18
+
+        for term in related_terms:
+            if term.lower() in haystack:
+                score += 0.08
+
+        if any(city in query for city in ("北京", "上海", "深圳", "广州")) and any(
+            city in haystack for city in ("北京", "上海", "深圳", "广州", "a类城市")
+        ):
+            score += 0.06
+
+        if "依据" in query or "制度" in query:
+            score += 0.05
+
+        if score <= 0:
+            continue
+
+        candidates.append(
+            {
+                "id": item["id"],
+                "title": title,
+                "doc_type": item["doc_type"],
+                "content": content,
+                "score": min(0.97, 0.56 + score),
+            }
+        )
+
+    if not candidates:
+        first = DEMO_KNOWLEDGE_BASE[0]
+        return [
+            {
+                "id": first["id"],
+                "title": first["title"],
+                "doc_type": first["doc_type"],
+                "content": first["content"],
+                "score": 0.62,
+            }
+        ]
+
+    candidates.sort(key=lambda item: float(item["score"]), reverse=True)
+    return candidates[: settings.rag_top_k]
+
+
+def _should_enable_tools(query: str) -> bool:
+    lowered = query.lower()
+    return any(marker.lower() in lowered for marker in TOOL_INTENT_MARKERS)
+
+
 class TravelOrchestrator:
     def __init__(
         self,
@@ -329,8 +471,12 @@ class TravelOrchestrator:
         return messages[-1].content if messages else ""
 
     async def _retrieve_citations(self, query: str) -> list[dict[str, Any]]:
-        if not query or self._knowledge_store is None or not self._knowledge_store.connected:
+        if not query:
             return []
+
+        if self._knowledge_store is None or not self._knowledge_store.connected:
+            return _fallback_demo_citations(query)
+
         try:
             retrieval_query = _expand_retrieval_query(query)
             vector = await self._embedder.embed_text(retrieval_query)
@@ -338,13 +484,16 @@ class TravelOrchestrator:
             hits = self._knowledge_store.search(vector, top_k=candidate_top_k)
         except Exception as exc:  # noqa: BLE001
             logger.warning("rag.retrieve_failed", error=str(exc))
-            return []
+            return _fallback_demo_citations(query)
+
         filtered = [
             hit
             for hit in hits
             if hit.get("content") and float(hit.get("score") or 0.0) >= settings.rag_min_score
         ]
-        return _rerank_citations(query, filtered)[: settings.rag_top_k]
+        if filtered:
+            return _rerank_citations(query, filtered)[: settings.rag_top_k]
+        return _fallback_demo_citations(query)
 
     def _knowledge_context_message(self, citations: list[dict[str, Any]]) -> dict[str, str] | None:
         if not citations:
@@ -363,6 +512,21 @@ class TravelOrchestrator:
                 "若资料不足，请说明需要进一步确认，不要编造制度。\n\n"
                 + "\n\n".join(blocks)
             ),
+        }
+
+    def _answer_style_message(self, citations: list[dict[str, Any]]) -> dict[str, str]:
+        if citations:
+            return {
+                "role": "system",
+                "content": (
+                    "如果参考资料已经覆盖问题，请直接输出结论，不要重复寒暄。"
+                    "优先按“结论 / 依据 / 提醒”组织回答；依据部分引用最相关的制度摘录，"
+                    "提醒部分只保留与预算、审批或票据完整性相关的要点。"
+                ),
+            }
+        return {
+            "role": "system",
+            "content": "直接回答当前问题，不要先寒暄；如信息不足，请先给出可执行的演示级建议，再列出缺失字段。",
         }
 
     async def _execute_tool(self, name: str, arguments: str) -> str:
@@ -445,14 +609,16 @@ class TravelOrchestrator:
     async def run_completion(self, messages: list[ChatMessage]) -> dict[str, Any]:
         msgs = await self._maybe_summarize_thread(messages)
         msgs = self._trim_window(msgs)
+        last_user_query = self._last_user_message(msgs)
         openai_msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
-        citations = await self._retrieve_citations(self._last_user_message(msgs))
+        citations = await self._retrieve_citations(last_user_query)
         knowledge_context = self._knowledge_context_message(citations)
         if knowledge_context is not None:
             openai_msgs.append(knowledge_context)
+        openai_msgs.append(self._answer_style_message(citations))
         openai_msgs.extend(_to_openai_messages(msgs))
 
-        tools = _travel_tools()
+        tools = _travel_tools() if _should_enable_tools(last_user_query) else None
         for _ in range(settings.max_react_iterations):
             resp = await self._llm.chat_completion(openai_msgs, tools=tools, tool_choice="auto")
             choice = resp.choices[0]

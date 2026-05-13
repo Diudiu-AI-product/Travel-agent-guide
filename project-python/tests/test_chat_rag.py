@@ -13,9 +13,11 @@ class FakeLLM:
 
     def __init__(self) -> None:
         self.messages: list[dict] = []
+        self.kwargs: dict[str, object] = {}
 
     async def chat_completion(self, messages: list[dict], **_: object) -> object:
         self.messages = messages
+        self.kwargs = _
         return SimpleNamespace(
             id="chatcmpl-test",
             choices=[
@@ -49,6 +51,13 @@ class FakeKnowledgeStore:
                 "content": "差旅标准是企业关于交通、住宿、餐饮等差旅消费的规则集合。",
             }
         ]
+
+
+class DisconnectedKnowledgeStore:
+    connected = False
+
+    def search(self, vector: list[float], top_k: int = 3) -> list[dict]:
+        raise AssertionError("search should not be called when the store is disconnected")
 
 
 class TravelPolicyStore:
@@ -228,3 +237,38 @@ async def test_retrieval_fetches_very_deep_candidates_before_reranking() -> None
     )
 
     assert result["citations"][0]["id"] == "doc-strong"
+
+
+@pytest.mark.asyncio
+async def test_retrieval_falls_back_to_demo_knowledge_when_store_is_unavailable() -> None:
+    llm = FakeLLM()
+    orch = TravelOrchestrator(
+        llm=llm,  # type: ignore[arg-type]
+        knowledge_store=DisconnectedKnowledgeStore(),
+        embedder=FakeEmbedder(),
+    )
+
+    result = await orch.run_completion(
+        [ChatMessage(role=MessageRole.USER, content="北京出差的住宿标准是什么？请给出依据。")]
+    )
+
+    system_context = "\n".join(m["content"] for m in llm.messages if m["role"] == "system")
+    assert "演示摘录" in system_context
+    assert result["citations"]
+    assert result["citations"][0]["id"] == "demo-policy-hotel"
+
+
+@pytest.mark.asyncio
+async def test_policy_questions_skip_tools_for_faster_demo_answers() -> None:
+    llm = FakeLLM()
+    orch = TravelOrchestrator(
+        llm=llm,  # type: ignore[arg-type]
+        knowledge_store=DisconnectedKnowledgeStore(),
+        embedder=FakeEmbedder(),
+    )
+
+    await orch.run_completion(
+        [ChatMessage(role=MessageRole.USER, content="北京出差的住宿与餐补标准是什么？")]
+    )
+
+    assert llm.kwargs.get("tools") is None
